@@ -29,6 +29,16 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import BookSessionModal from './components/BookSessionModal';
 import AdminPanel from './components/AdminPanel';
+import {
+  getPhotosFromDb,
+  savePhotoToDb,
+  getVideosFromDb,
+  saveVideoToDb,
+  getBookingsFromDb,
+  saveBookingToDb,
+  getCmsFromDb,
+  saveCmsToDb
+} from './firebase';
 
 export default function App() {
   // Navigation & Language
@@ -84,68 +94,49 @@ export default function App() {
   });
   const [contactSuccess, setContactSuccess] = useState(false);
 
-  // Initialize data from LocalStorage or Default list
+  // Initialize data from Firestore with LocalStorage cache fallback
   useEffect(() => {
-    // CMS contents
-    const savedCMS = localStorage.getItem('bereket_cms');
-    if (savedCMS) {
+    const loadFirestoreData = async () => {
       try {
-        setCmsContent(prev => ({ ...prev, ...JSON.parse(savedCMS) }));
-      } catch (e) {
-        console.error('Failed to parse CMS', e);
+        const [loadedPhotos, loadedVideos, loadedBookings, loadedCms] = await Promise.all([
+          getPhotosFromDb(),
+          getVideosFromDb(),
+          getBookingsFromDb(),
+          getCmsFromDb()
+        ]);
+        setPhotos(loadedPhotos);
+        setVideos(loadedVideos);
+        setBookings(loadedBookings);
+        setCmsContent(loadedCms);
+
+        // Featured Video
+        const savedFeaturedStr = localStorage.getItem('bereket_featured_video');
+        if (savedFeaturedStr) {
+          try {
+            setFeaturedVideo(JSON.parse(savedFeaturedStr));
+          } catch {
+            setFeaturedVideo(loadedVideos[0] || null);
+          }
+        } else {
+          setFeaturedVideo(loadedVideos[0] || null);
+        }
+      } catch (err) {
+        console.error('Failed to load data from Firestore:', err);
+        // Fallback to local storage or defaults
+        const savedCMS = localStorage.getItem('bereket_cms');
+        if (savedCMS) {
+          try { setCmsContent(prev => ({ ...prev, ...JSON.parse(savedCMS) })); } catch {}
+        }
+        const savedPhotosStr = localStorage.getItem('bereket_photos');
+        setPhotos(savedPhotosStr ? JSON.parse(savedPhotosStr) : INITIAL_PHOTOS);
+        const savedVideosStr = localStorage.getItem('bereket_videos');
+        setVideos(savedVideosStr ? JSON.parse(savedVideosStr) : INITIAL_VIDEOS);
+        const savedBookingsStr = localStorage.getItem('bereket_bookings');
+        setBookings(savedBookingsStr ? JSON.parse(savedBookingsStr) : []);
       }
-    }
+    };
 
-    // Photos
-    const savedPhotosStr = localStorage.getItem('bereket_photos');
-    if (savedPhotosStr) {
-      setPhotos(JSON.parse(savedPhotosStr));
-    } else {
-      setPhotos(INITIAL_PHOTOS);
-      localStorage.setItem('bereket_photos', JSON.stringify(INITIAL_PHOTOS));
-    }
-
-    // Videos
-    const savedVideosStr = localStorage.getItem('bereket_videos');
-    if (savedVideosStr) {
-      setVideos(JSON.parse(savedVideosStr));
-    } else {
-      setVideos(INITIAL_VIDEOS);
-      localStorage.setItem('bereket_videos', JSON.stringify(INITIAL_VIDEOS));
-    }
-
-    // Bookings
-    const savedBookingsStr = localStorage.getItem('bereket_bookings');
-    if (savedBookingsStr) {
-      setBookings(JSON.parse(savedBookingsStr));
-    } else {
-      setBookings([]);
-    }
-
-    // Featured Video / Film of the month
-    const savedFeaturedStr = localStorage.getItem('bereket_featured_video');
-    if (savedFeaturedStr) {
-      setFeaturedVideo(JSON.parse(savedFeaturedStr));
-    } else {
-      const defaultFeatured: Video = {
-        id: 'v_featured',
-        videoId: 'S26TqG0p9F0',
-        platform: 'youtube',
-        title: 'Michael & Solome: The Royal Palace Wedding',
-        titleAm: 'ሚካኤል እና ሰሎሜ፡ የቤተመንግስት ሰርግ ፊልም',
-        category: 'weddings',
-        categoryAm: 'ሰርግ',
-        duration: '04:15',
-        description: 'An emotional 4K cinematic highlight capturing the grand union of Michael and Solome at the skylight supreme ballroom and Entoto foothills.',
-        descriptionAm: 'የሚካኤል እና የሰሎሜን ታላቅ ጋብቻ በስካይላይት ግራንድ አዳራሽ እና በእንጦጦ ተራራዎች የቀረጸ ስሜታዊ የ4ኬ ሲኒማቲክ ፊልም ።',
-        clientName: 'Michael & Solome',
-        clientNameAm: 'ሚካኤል እና ሰሎሜ',
-        date: '2026-05-24',
-        thumbnail: 'https://images.unsplash.com/photo-1519225495810-7517cbd14bc9?auto=format&fit=crop&w=800&q=80'
-      };
-      setFeaturedVideo(defaultFeatured);
-      localStorage.setItem('bereket_featured_video', JSON.stringify(defaultFeatured));
-    }
+    loadFirestoreData();
 
     // Admin session cache
     if (localStorage.getItem('bereket_admin_session') === 'active') {
@@ -179,20 +170,22 @@ export default function App() {
 
   const t = (key: keyof typeof TRANSLATIONS['en']) => TRANSLATIONS[lang][key] || key;
 
-  // Increments likes locally for a photo inside lightbox
+  // Increments likes locally and in Firestore for a photo inside lightbox
   const handleLikePhoto = (photoId: string) => {
-    const updated = photos.map((p) => {
-      if (p.id === photoId) {
-        return { ...p, likes: p.likes + 1 };
-      }
-      return p;
-    });
-    setPhotos(updated);
-    localStorage.setItem('bereket_photos', JSON.stringify(updated));
+    const targetPhoto = photos.find((p) => p.id === photoId);
+    if (!targetPhoto) return;
 
+    const updatedPhoto = { ...targetPhoto, likes: targetPhoto.likes + 1 };
+    
+    // Update local state
+    setPhotos((prev) => prev.map((p) => (p.id === photoId ? updatedPhoto : p)));
     if (activePhoto?.id === photoId) {
-      setActivePhoto((prev) => (prev ? { ...prev, likes: prev.likes + 1 } : null));
+      setActivePhoto(updatedPhoto);
     }
+
+    // Save to Firestore and localStorage
+    savePhotoToDb(updatedPhoto).catch((err) => console.error('Failed to save liked photo to Firestore:', err));
+    localStorage.setItem('bereket_photos', JSON.stringify(photos.map((p) => (p.id === photoId ? updatedPhoto : p))));
   };
 
   // Image Copy Link
@@ -212,6 +205,7 @@ export default function App() {
   // Create new booking
   const handleNewBooking = (newBooking: Booking) => {
     setBookings((prev) => [newBooking, ...prev]);
+    saveBookingToDb(newBooking).catch((err) => console.error('Failed to save booking to Firestore:', err));
   };
 
   // Contact Page Form Submission
@@ -236,10 +230,11 @@ export default function App() {
     };
 
     // Save
-    const existing = [...bookings];
-    existing.unshift(newBooking);
+    const existing = [newBooking, ...bookings];
     setBookings(existing);
     localStorage.setItem('bereket_bookings', JSON.stringify(existing));
+
+    saveBookingToDb(newBooking).catch((err) => console.error('Failed to save booking to Firestore:', err));
 
     setContactSuccess(true);
     setContactForm({

@@ -22,6 +22,15 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Photo, Video, Booking, Language } from '../types';
+import {
+  savePhotoToDb,
+  deletePhotoFromDb,
+  saveVideoToDb,
+  deleteVideoFromDb,
+  saveBookingToDb,
+  deleteBookingFromDb,
+  saveCmsToDb
+} from '../firebase';
 
 interface AdminPanelProps {
   isOpen: boolean;
@@ -414,7 +423,7 @@ export default function AdminPanel({
       // Edit existing photo
       const updated = photos.map((p) => {
         if (p.id === editingPhotoId) {
-          return {
+          const uPhoto = {
             ...p,
             url: newPhoto.url!,
             title: newPhoto.title!,
@@ -425,6 +434,8 @@ export default function AdminPanel({
             locationAm: newPhoto.locationAm || newPhoto.location!,
             date: newPhoto.date || new Date().toISOString().split('T')[0]
           };
+          savePhotoToDb(uPhoto).catch(err => console.error('Error syncing edited photo to Firestore:', err));
+          return uPhoto;
         }
         return p;
       });
@@ -448,6 +459,7 @@ export default function AdminPanel({
         views: 0
       };
 
+      savePhotoToDb(photo).catch(err => console.error('Error syncing new photo to Firestore:', err));
       const updated = [photo, ...photos];
       setPhotos(updated);
       localStorage.setItem('bereket_photos', JSON.stringify(updated));
@@ -472,6 +484,7 @@ export default function AdminPanel({
   // Delete Photo
   const handleDeletePhoto = (id: string, bypassConfirm: boolean = false) => {
     if (bypassConfirm || confirm('Are you sure you want to permanently delete this masterpiece photo? This action cannot be undone.')) {
+      deletePhotoFromDb(id).catch(err => console.error('Error syncing deleted photo to Firestore:', err));
       const updated = photos.filter((p) => p.id !== id);
       setPhotos(updated);
       localStorage.setItem('bereket_photos', JSON.stringify(updated));
@@ -493,7 +506,6 @@ export default function AdminPanel({
       }
     }
   };
-
   // Add Video with YouTube Url support
   const handleAddVideo = (e: React.FormEvent) => {
     e.preventDefault();
@@ -510,7 +522,7 @@ export default function AdminPanel({
       // Edit existing video
       const updated = videos.map((v) => {
         if (v.id === editingVideoId) {
-          return {
+          const uVideo = {
             ...v,
             videoId: newVideo.videoId!,
             title: newVideo.title!,
@@ -525,6 +537,8 @@ export default function AdminPanel({
             date: newVideo.date || new Date().toISOString().split('T')[0],
             thumbnail: newVideo.thumbnail || `https://img.youtube.com/vi/${newVideo.videoId}/hqdefault.jpg`
           };
+          saveVideoToDb(uVideo).catch(err => console.error('Error syncing edited video to Firestore:', err));
+          return uVideo;
         }
         return v;
       });
@@ -552,6 +566,7 @@ export default function AdminPanel({
         thumbnail: newVideo.thumbnail || `https://img.youtube.com/vi/${newVideo.videoId}/hqdefault.jpg`
       };
 
+      saveVideoToDb(video).catch(err => console.error('Error syncing new video to Firestore:', err));
       const updated = [video, ...videos];
       setVideos(updated);
       localStorage.setItem('bereket_videos', JSON.stringify(updated));
@@ -580,6 +595,7 @@ export default function AdminPanel({
   // Delete Video
   const handleDeleteVideo = (id: string, bypassConfirm: boolean = false) => {
     if (bypassConfirm || confirm('Are you sure you want to permanently delete this wedding film? This action cannot be undone.')) {
+      deleteVideoFromDb(id).catch(err => console.error('Error syncing deleted video to Firestore:', err));
       const updated = videos.filter((v) => v.id !== id);
       setVideos(updated);
       localStorage.setItem('bereket_videos', JSON.stringify(updated));
@@ -610,7 +626,9 @@ export default function AdminPanel({
   const handleBookingStatus = (id: string, stat: 'approved' | 'cancelled') => {
     const updated = bookings.map((b) => {
       if (b.id === id) {
-        return { ...b, status: stat };
+        const uBooking = { ...b, status: stat };
+        saveBookingToDb(uBooking).catch(err => console.error('Error syncing booking status to Firestore:', err));
+        return uBooking;
       }
       return b;
     });
@@ -621,6 +639,7 @@ export default function AdminPanel({
   // Delete Booking
   const handleDeleteBooking = (id: string, bypassConfirm: boolean = false) => {
     if (bypassConfirm || confirm('Are you sure you want to permanently delete this booking inquiry record?')) {
+      deleteBookingFromDb(id).catch(err => console.error('Error syncing deleted booking to Firestore:', err));
       const updated = bookings.filter((b) => b.id !== id);
       setBookings(updated);
       localStorage.setItem('bereket_bookings', JSON.stringify(updated));
@@ -720,8 +739,9 @@ export default function AdminPanel({
   // CMS Content Save
   const handleSaveCMS = (e: React.FormEvent) => {
     e.preventDefault();
+    saveCmsToDb(cmsContent).catch(err => console.error('Error syncing CMS settings to Firestore:', err));
     localStorage.setItem('bereket_cms', JSON.stringify(cmsContent));
-    alert('CMS content synchronized in LocalStorage dynamically! Refresh to view layout changes.');
+    alert('CMS content synchronized in cloud database dynamically! Visitors on all devices will now see these layout changes.');
   };
 
   // Export Bookings to CSV

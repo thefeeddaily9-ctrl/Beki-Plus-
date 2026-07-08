@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "Photo": {
+      "title": "Photo",
+      "description": "A showcase photo from Bereket's photography collection",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "url": { "type": "string" },
+        "title": { "type": "string" },
+        "titleAm": { "type": "string" },
+        "category": { "type": "string" },
+        "categoryAm": { "type": "string" },
+        "location": { "type": "string" },
+        "locationAm": { "type": "string" },
+        "date": { "type": "string" },
+        "likes": { "type": "integer" },
+        "views": { "type": "integer" }
+      },
+      "required": ["id", "url", "title", "category", "likes", "views"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "A wedding or cinematic film entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "videoId": { "type": "string" },
+        "platform": { "type": "string", "enum": ["youtube", "vimeo"] },
+        "title": { "type": "string" },
+        "titleAm": { "type": "string" },
+        "category": { "type": "string" },
+        "categoryAm": { "type": "string" },
+        "duration": { "type": "string" },
+        "description": { "type": "string" },
+        "descriptionAm": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientNameAm": { "type": "string" },
+        "date": { "type": "string" },
+        "thumbnail": { "type": "string" }
+      },
+      "required": ["id", "videoId", "platform", "title"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "A booking inquiry made by a potential client",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "eventType": { "type": "string" },
+        "date": { "type": "string" },
+        "location": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "cancelled"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "name", "email", "phone", "eventType", "status", "createdAt"]
+    },
+    "CmsConfig": {
+      "title": "CmsConfig",
+      "description": "Dynamic homepage CMS content and configurations",
+      "type": "object",
+      "properties": {
+        "heroTitle": { "type": "string" },
+        "heroQuote": { "type": "string" },
+        "heroQuoteAm": { "type": "string" },
+        "categoryImageWeddings": { "type": "string" },
+        "categoryImageTraditional": { "type": "string" },
+        "categoryImageCinematic": { "type": "string" },
+        "bookingSuccessMsg": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "photos/{photoId}": {
+      "schema": "Photo",
+      "description": "Collection of gallery photos"
+    },
+    "videos/{videoId}": {
+      "schema": "Video",
+      "description": "Collection of wedding/cinematic films"
+    },
+    "bookings/{bookingId}": {
+      "schema": "Booking",
+      "description": "Collection of booking inquiries"
+    },
+    "cms/{cmsId}": {
+      "schema": "CmsConfig",
+      "description": "CMS settings and home page variables"
+    }
+  }
+}
