@@ -1,0 +1,6 @@
+{
+  "name": "Beki Plus Photography",
+  "description": "A luxury, premium, and responsive photography and cinematography showcase website specializing in wedding, cultural, and corporate events with multi-language support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
