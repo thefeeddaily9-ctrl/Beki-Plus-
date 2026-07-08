@@ -29,6 +29,7 @@ export interface Video {
   clientNameAm: string;
   date: string;
   thumbnail: string;
+  deleted?: boolean;
 }
 
 export interface Booking {

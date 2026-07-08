@@ -29,7 +29,8 @@ import {
   deleteVideoFromDb,
   saveBookingToDb,
   deleteBookingFromDb,
-  saveCmsToDb
+  saveCmsToDb,
+  saveFeaturedVideoToDb
 } from '../firebase';
 
 interface AdminPanelProps {
@@ -332,26 +333,59 @@ export default function AdminPanel({
     if (trimmed.length === 11 && !trimmed.includes('/') && !trimmed.includes('?')) {
       return trimmed;
     }
+    
     try {
-      const urlObj = new URL(trimmed);
+      let urlString = trimmed;
+      if (!/^https?:\/\//i.test(urlString)) {
+        urlString = 'https://' + urlString;
+      }
+      const urlObj = new URL(urlString);
       if (urlObj.hostname.includes('youtube.com') || urlObj.hostname.includes('youtu.be')) {
         const vParam = urlObj.searchParams.get('v');
         if (vParam) return vParam;
         
-        const pathParts = urlObj.pathname.split('/');
+        const pathParts = urlObj.pathname.split('/').filter(Boolean);
         if (pathParts.includes('embed')) {
           return pathParts[pathParts.indexOf('embed') + 1] || '';
         }
-        if (urlObj.hostname === 'youtu.be') {
-          return pathParts[1] || '';
+        if (pathParts.includes('shorts')) {
+          return pathParts[pathParts.indexOf('shorts') + 1] || '';
+        }
+        if (pathParts.includes('live')) {
+          return pathParts[pathParts.indexOf('live') + 1] || '';
+        }
+        if (pathParts.includes('v')) {
+          return pathParts[pathParts.indexOf('v') + 1] || '';
+        }
+        if (urlObj.hostname.includes('youtu.be')) {
+          return pathParts[0] || '';
         }
       }
     } catch (e) {
-      // Ignore URL parser failure and fallback to RegExp search
+      // Fallback to pattern matching
     }
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
-    const match = trimmed.match(regExp);
-    return (match && match[2].length === 11) ? match[2] : trimmed;
+    
+    const patterns = [
+      /youtu\.be\/([^#\&\?\/]+)/,
+      /youtube\.com\/watch\?v=([^#\&\?\/]+)/,
+      /youtube\.com\/embed\/([^#\&\?\/]+)/,
+      /youtube\.com\/shorts\/([^#\&\?\/]+)/,
+      /youtube\.com\/live\/([^#\&\?\/]+)/,
+      /youtube\.com\/v\/([^#\&\?\/]+)/
+    ];
+    
+    for (const pattern of patterns) {
+      const match = trimmed.match(pattern);
+      if (match && match[1] && match[1].length === 11) {
+        return match[1];
+      }
+    }
+    
+    if (trimmed.length === 11) {
+      return trimmed;
+    }
+    
+    return trimmed;
   }
 
   // Dynamic YouTube URL change handler
@@ -677,13 +711,15 @@ export default function AdminPanel({
   const handleSaveFeatured = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editFeaturedForm.videoId || !editFeaturedForm.title) {
-      alert('Please provide a valid YouTube ID and Title.');
+      alert('Please provide a valid YouTube ID or URL.');
       return;
     }
 
+    const cleanVideoId = extractYouTubeId(editFeaturedForm.videoId);
+
     const updated: Video = {
       id: featuredVideo?.id || 'v_featured',
-      videoId: editFeaturedForm.videoId,
+      videoId: cleanVideoId,
       platform: 'youtube',
       title: editFeaturedForm.title,
       titleAm: editFeaturedForm.titleAm || editFeaturedForm.title,
@@ -695,19 +731,20 @@ export default function AdminPanel({
       clientName: editFeaturedForm.clientName || 'Michael & Solome',
       clientNameAm: editFeaturedForm.clientNameAm || editFeaturedForm.clientName || 'ሚካኤል እና ሰሎሜ',
       date: featuredVideo?.date || new Date().toISOString().split('T')[0],
-      thumbnail: `https://img.youtube.com/vi/${editFeaturedForm.videoId}/hqdefault.jpg`
+      thumbnail: `https://img.youtube.com/vi/${cleanVideoId}/hqdefault.jpg`
     };
 
     setFeaturedVideo(updated);
     localStorage.setItem('bereket_featured_video', JSON.stringify(updated));
+    saveFeaturedVideoToDb(updated).catch(err => console.error('Error syncing featured video to Firestore:', err));
     setIsEditingFeatured(false);
-    alert('🏆 Film of the Month spotlight updated successfully!');
+    alert('🏆 Film of the Month spotlight updated successfully on all devices!');
   };
 
   const handleRestoreDefaultFeatured = () => {
     const defaultFeatured: Video = {
       id: 'v_featured',
-      videoId: 'S26TqG0p9F0',
+      videoId: 'EZZp_CNHgoQ',
       platform: 'youtube',
       title: 'Michael & Solome: The Royal Palace Wedding',
       titleAm: 'ሚካኤል እና ሰሎሜ፡ የቤተመንግስት ሰርግ ፊልም',
@@ -719,21 +756,52 @@ export default function AdminPanel({
       clientName: 'Michael & Solome',
       clientNameAm: 'ሚካኤል እና ሰሎሜ',
       date: '2026-05-24',
-      thumbnail: 'https://images.unsplash.com/photo-1519225495810-7517cbd14bc9?auto=format&fit=crop&w=800&q=80'
+      thumbnail: 'https://img.youtube.com/vi/EZZp_CNHgoQ/hqdefault.jpg'
     };
     setFeaturedVideo(defaultFeatured);
     localStorage.setItem('bereket_featured_video', JSON.stringify(defaultFeatured));
-    alert('🏆 Original Michael & Solome Wedding Film restored as Film of the Month!');
+    saveFeaturedVideoToDb(defaultFeatured).catch(err => console.error('Error syncing featured video restore to Firestore:', err));
+    alert('🏆 Original Michael & Solome Wedding Film restored as Film of the Month on all devices!');
   };
 
   const handleSetAsFeatured = (vid: Video) => {
+    const cleanVideoId = extractYouTubeId(vid.videoId);
     const updated: Video = {
       ...vid,
       id: 'v_featured',
+      videoId: cleanVideoId,
+      thumbnail: `https://img.youtube.com/vi/${cleanVideoId}/hqdefault.jpg`
     };
     setFeaturedVideo(updated);
     localStorage.setItem('bereket_featured_video', JSON.stringify(updated));
-    alert(`🏆 "${vid.title}" is now featured on the landing page as the Film of the Month!`);
+    saveFeaturedVideoToDb(updated).catch(err => console.error('Error setting video as featured in Firestore:', err));
+    alert(`🏆 "${vid.title}" is now featured on the landing page as the Film of the Month on all devices!`);
+  };
+
+  const handleDeleteFeaturedVideo = () => {
+    if (window.confirm('Are you sure you want to delete and hide the Film of the Month spotlight video?')) {
+      const deletedVideoMarker: Video = {
+        id: 'v_featured',
+        videoId: '',
+        platform: 'youtube',
+        title: '',
+        titleAm: '',
+        category: '',
+        categoryAm: '',
+        duration: '',
+        description: '',
+        descriptionAm: '',
+        clientName: '',
+        clientNameAm: '',
+        date: '',
+        thumbnail: '',
+        deleted: true
+      };
+      setFeaturedVideo(null);
+      localStorage.setItem('bereket_featured_video', 'deleted');
+      saveFeaturedVideoToDb(deletedVideoMarker).catch(err => console.error('Error syncing deleted featured video to Firestore:', err));
+      alert('🏆 Film of the Month spotlight deleted successfully from all devices!');
+    }
   };
 
   // CMS Content Save
@@ -1428,6 +1496,16 @@ export default function AdminPanel({
                       >
                         Restore Original Default
                       </button>
+                      {featuredVideo && !isEditingFeatured && (
+                        <button
+                          type="button"
+                          onClick={handleDeleteFeaturedVideo}
+                          className="px-3 py-1.5 rounded bg-red-950/40 border border-red-500/30 text-[10px] uppercase font-bold text-red-400 hover:bg-red-600 hover:text-white transition-all cursor-pointer flex items-center space-x-1"
+                        >
+                          <Trash className="w-3.5 h-3.5" />
+                          <span>Delete Spotlight</span>
+                        </button>
+                      )}
                       {!isEditingFeatured ? (
                         <button
                           type="button"
@@ -1617,7 +1695,7 @@ export default function AdminPanel({
                     {/* YouTube URL Input with automatic parsing */}
                     <div className="md:col-span-2">
                       <label className="block text-[10px] uppercase tracking-wider text-gold-400 font-bold mb-1.5 font-sans">
-                        YouTube URL (Watch link or mobile share url) *
+                        {editingVideoId ? 'Edit YouTube URL / ID *' : 'YouTube URL (Watch link or mobile share url) *'}
                       </label>
                       <input
                         type="text"

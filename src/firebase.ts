@@ -142,3 +142,23 @@ export async function saveCmsToDb(cms: any): Promise<void> {
   const docRef = doc(db, 'cms', 'config');
   await setDoc(docRef, cms);
 }
+
+// 5. Featured/Spotlight Video
+export async function getFeaturedVideoFromDb(): Promise<Video | null> {
+  try {
+    const docRef = doc(db, 'cms', 'featured_video');
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists()) {
+      return docSnap.data() as Video;
+    }
+    return null;
+  } catch (error) {
+    console.error('Error fetching featured video from Firestore:', error);
+    return null;
+  }
+}
+
+export async function saveFeaturedVideoToDb(video: Video): Promise<void> {
+  const docRef = doc(db, 'cms', 'featured_video');
+  await setDoc(docRef, video);
+}

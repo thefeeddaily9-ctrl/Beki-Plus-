@@ -37,7 +37,8 @@ import {
   getBookingsFromDb,
   saveBookingToDb,
   getCmsFromDb,
-  saveCmsToDb
+  saveCmsToDb,
+  getFeaturedVideoFromDb
 } from './firebase';
 
 export default function App() {
@@ -98,11 +99,12 @@ export default function App() {
   useEffect(() => {
     const loadFirestoreData = async () => {
       try {
-        const [loadedPhotos, loadedVideos, loadedBookings, loadedCms] = await Promise.all([
+        const [loadedPhotos, loadedVideos, loadedBookings, loadedCms, dbFeaturedVideo] = await Promise.all([
           getPhotosFromDb(),
           getVideosFromDb(),
           getBookingsFromDb(),
-          getCmsFromDb()
+          getCmsFromDb(),
+          getFeaturedVideoFromDb()
         ]);
         setPhotos(loadedPhotos);
         setVideos(loadedVideos);
@@ -110,15 +112,20 @@ export default function App() {
         setCmsContent(loadedCms);
 
         // Featured Video
-        const savedFeaturedStr = localStorage.getItem('bereket_featured_video');
-        if (savedFeaturedStr) {
-          try {
-            setFeaturedVideo(JSON.parse(savedFeaturedStr));
-          } catch {
+        if (dbFeaturedVideo) {
+          setFeaturedVideo(dbFeaturedVideo);
+          localStorage.setItem('bereket_featured_video', JSON.stringify(dbFeaturedVideo));
+        } else {
+          const savedFeaturedStr = localStorage.getItem('bereket_featured_video');
+          if (savedFeaturedStr) {
+            try {
+              setFeaturedVideo(JSON.parse(savedFeaturedStr));
+            } catch {
+              setFeaturedVideo(loadedVideos[0] || null);
+            }
+          } else {
             setFeaturedVideo(loadedVideos[0] || null);
           }
-        } else {
-          setFeaturedVideo(loadedVideos[0] || null);
         }
       } catch (err) {
         console.error('Failed to load data from Firestore:', err);
